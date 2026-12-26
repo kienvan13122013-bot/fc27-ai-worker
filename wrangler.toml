@@ -1,0 +1,3 @@
+name = "falling-dew-ce4d"
+main = "worker.js"
+compatibility_date = "2026-12-26"
