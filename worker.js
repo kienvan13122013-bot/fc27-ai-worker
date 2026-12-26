@@ -19,29 +19,41 @@ export default {
         });
       }
 
-      const model = "gemini-2.5-flash";
-      const apiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY
-          },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        }
-      );
+      const models = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash"
+      ];
+      let lastErr = "Không có model nào phản hồi";
+      let lastStatus = 502;
 
-      const data = await apiRes.json().catch(() => ({}));
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      if (!apiRes.ok || !text) {
-        return new Response(JSON.stringify({ err: data?.error?.message || `HTTP ${apiRes.status}` }), {
-          status: apiRes.status || 502, headers: { ...cors, "Content-Type": "application/json" }
-        });
+      for (const model of models) {
+        const apiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": env.GEMINI_API_KEY
+            },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+          }
+        );
+
+        const data = await apiRes.json().catch(() => ({}));
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (apiRes.ok && text) {
+          return new Response(JSON.stringify({ text, model }), {
+            headers: { ...cors, "Content-Type": "application/json" }
+          });
+        }
+        lastErr = data?.error?.message || `HTTP ${apiRes.status}`;
+        lastStatus = apiRes.status || 502;
+        if (apiRes.status === 401 || apiRes.status === 403) break;
       }
 
-      return new Response(JSON.stringify({ text, model }), {
-        headers: { ...cors, "Content-Type": "application/json" }
+      return new Response(JSON.stringify({ err: lastErr }), {
+        status: lastStatus, headers: { ...cors, "Content-Type": "application/json" }
       });
     } catch (e) {
       return new Response(JSON.stringify({ err: e.message || "Proxy error" }), {
